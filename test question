@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>An Inventive Thinker for the Environment</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .hidden { display: none; }
+        @keyframes flash {
+            0% { opacity: 0; transform: translateY(-10px); }
+            50% { opacity: 1; transform: translateY(0); }
+            90% { opacity: 1; }
+            100% { opacity: 0; transform: translateY(10px); }
+        }
+        .feedback-flash { animation: flash 1.5s ease-out forwards; }
+        .selected-option { background-color: #e0f2fe; border-color: #3b82f6; }
+        .correct-answer { background-color: #dcfce7; border-color: #22c55e; }
+        .incorrect-answer { background-color: #fee2e2; border-color: #ef4444; }
+        .stimulus-enter { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        /* Ensure the app container takes full height */
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+        #app { height: 100%; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+    <div id="app" class="max-w-screen-2xl mx-auto h-full">
+        <!-- Welcome Screen -->
+        <div id="welcome-screen" class="flex items-center justify-center h-full p-8">
+            <div class="bg-white p-10 landscape:p-6 rounded-lg shadow-2xl max-w-lg text-center">
+                <h1 class="text-4xl landscape:text-3xl font-bold text-blue-700 mb-4">An Inventive Thinker for the Environment</h1>
+                <p class="text-gray-600 text-lg landscape:text-base mb-6">Welcome, Agent. This mission has two parts: a multiple-choice quiz and a final essay analysis. Please enter your designation to begin.</p>
+                <div class="mb-4">
+                    <label for="agent-name-input" class="block text-sm font-medium text-gray-700 text-left mb-1">Agent Name:</label>
+                    <input type="text" id="agent-name-input" class="border border-gray-300 rounded p-2 w-full text-lg" placeholder="e.g., Agent Dela Cruz">
+                </div>
+                <button id="start-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-700 transition">Start Mission</button>
+            </div>
+        </div>
+
+        <!-- Assessment Screen -->
+        <div id="assessment-screen" class="hidden h-full flex flex-col">
+            <header class="bg-white shadow-md p-4 landscape:p-2 flex justify-between items-center sticky top-0 z-10 flex-shrink-0">
+                <div><span class="text-sm text-gray-500">Agent:</span> <span id="agent-name-display" class="font-bold text-lg text-blue-700"></span></div>
+                <div><span class="text-sm text-gray-500">Score:</span> <span id="score-display" class="font-bold text-lg text-green-600">0</span></div>
+                <div class="w-1/3 text-center"><span id="question-counter" class="text-sm font-semibold text-gray-600"></span></div>
+                <div class="w-1/3"><div class="w-full bg-gray-200 rounded-full h-4"><div id="progress-bar" class="bg-blue-600 h-4 rounded-full transition-all duration-500" style="width: 0%;"></div></div></div>
+            </header>
+            <div class="flex-grow flex flex-col md:flex-row min-h-0">
+                <!-- Left Panel: Situation Stimulus -->
+                <div id="stimulus-panel" class="w-full md:w-1/2 bg-gray-50 p-8 landscape:p-4 overflow-y-auto border-r border-gray-200">
+                     <!-- Stimulus content will be injected here -->
+                </div>
+                <!-- Right Panel: Question & Options -->
+                <div id="qa-panel" class="w-full md:w-1/2 p-8 landscape:p-4 overflow-y-auto flex flex-col justify-center">
+                    <h2 id="question-title" class="text-2xl landscape:text-xl font-bold text-gray-800 mb-4"></h2>
+                    <div id="question-text" class="text-lg landscape:text-base text-gray-700 mb-6"></div>
+                    <div id="feedback-flash" class="p-3 mb-4 rounded-md text-lg font-semibold text-center hidden"></div>
+                    <div id="mcq-options-container" class="space-y-3"></div>
+                    <textarea id="essay-input" class="hidden border border-gray-300 rounded p-2 w-full h-64 mt-1" placeholder="Synthesize your knowledge here..."></textarea>
+                    <div id="loading-spinner" class="hidden my-4 flex flex-col items-center"><div class="spinner"></div><p class="text-gray-600 mt-2">AI Analyst is evaluating your response...</p></div>
+                    <button id="submit-btn" class="w-full bg-blue-600 text-white font-bold py-3 landscape:py-2 px-6 rounded-lg hover:bg-blue-700 transition mt-6">Submit Answer</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Screen -->
+        <div id="results-screen" class="hidden h-full flex items-center justify-center p-8 overflow-y-auto">
+            <div class="bg-white p-10 landscape:p-6 rounded-lg shadow-2xl max-w-4xl w-full">
+                <h1 class="text-3xl landscape:text-2xl font-bold text-gray-800 mb-2">Mission Debrief</h1>
+                <p class="text-lg landscape:text-base text-gray-600 mb-6">Excellent work, Agent <span id="agent-name-final" class="font-bold text-blue-700"></span>. Here is your final performance analysis.</p>
+                <div class="flex justify-around bg-gray-50 p-6 rounded-lg mb-6">
+                    <div class="text-center"><div class="text-sm text-gray-500">MCQ SCORE</div><div id="final-score" class="text-4xl font-bold text-green-600"></div></div>
+                </div>
+                <div id="essay-debrief-container" class="mt-8"></div>
+                <div id="mcq-debrief-container" class="mt-8 space-y-6"></div>
+                <button id="restart-btn" class="w-full bg-gray-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-gray-700 transition mt-8">Retry Mission</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        let agentName = "", score = 0, currentQuestionIndex = 0, essayResponse = null;
+        let quizState = 'answering'; // States: 'answering', 'feedback', 'essay'
+
+        // DOM Elements
+        const welcomeScreen = document.getElementById('welcome-screen'), assessmentScreen = document.getElementById('assessment-screen'), resultsScreen = document.getElementById('results-screen');
+        const agentNameInput = document.getElementById('agent-name-input'), agentNameDisplays = [document.getElementById('agent-name-display'), document.getElementById('agent-name-final')];
+        const scoreDisplay = document.getElementById('score-display'), progressBar = document.getElementById('progress-bar'), questionCounter = document.getElementById('question-counter');
+        const feedbackFlash = document.getElementById('feedback-flash'), loadingSpinner = document.getElementById('loading-spinner');
+        const stimulusPanel = document.getElementById('stimulus-panel');
+        const questionTitle = document.getElementById('question-title'), questionText = document.getElementById('question-text');
+        const optionsContainer = document.getElementById('mcq-options-container'), essayInput = document.getElementById('essay-input');
+        const submitButton = document.getElementById('submit-btn'), restartButton = document.getElementById('restart-btn');
+        const finalScoreDisplay = document.getElementById('final-score'), mcqDebriefContainer = document.getElementById('mcq-debrief-container'), essayDebriefContainer = document.getElementById('essay-debrief-container');
+
+        const situations = {};
+        const questions = [];
+        const essayQuestion = {
+            situationId: 3, // Keep the last context
+            level: "Synthesis & Transfer",
+            question: "Based on all three situations, explain how a deep understanding of force, motion, and energy (Newton's Laws) helps communities prepare for and survive challenges like typhoons. Provide examples for each law."
+        };
+
+        function updateStimulus() {
+            const situationId = (quizState === 'essay') ? essayQuestion.situationId : questions[currentQuestionIndex].situationId;
+            const situation = situations[situationId];
+            stimulusPanel.innerHTML = `
+                <div class="stimulus-enter">
+                    <h2 class="text-3xl landscape:text-2xl font-bold text-gray-800 border-b-2 border-blue-200 pb-2 mb-4">${situation.title}</h2>
+                    <div class="space-y-4 text-gray-700">
+                        <p class="text-lg landscape:text-base">${situation.description}</p>
+                        <div class="bg-blue-50 border-l-4 border-blue-500 p-4 landscape:p-3 rounded-md my-2">
+                            <p class="landscape:text-sm">${situation.problem}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        function displayQuestion() {
+             if (currentQuestionIndex < questions.length) {
+                quizState = 'answering';
+                essayInput.classList.add('hidden');
+                optionsContainer.classList.remove('hidden');
+                if (currentQuestionIndex === 0 || questions[currentQuestionIndex].situationId !== questions[currentQuestionIndex - 1].situationId) {
+                    updateStimulus();
+                }
+                const q = questions[currentQuestionIndex];
+                questionTitle.innerText = `Question ${currentQuestionIndex + 1}: ${q.level}`;
+                questionText.innerHTML = q.question;
+                questionCounter.innerText = `Question ${currentQuestionIndex + 1} of ${questions.length + 1}`;
+                progressBar.style.width = `${((currentQuestionIndex) / (questions.length + 1)) * 100}%`;
+                optionsContainer.innerHTML = '';
+                q.options.forEach(opt => {
+                    optionsContainer.innerHTML += `<label for="option-${opt.id}" class="block border-2 border-gray-300 p-4 landscape:p-3 rounded-lg hover:bg-gray-100 cursor-pointer transition mcq-option" data-id="${opt.id}"><input type="radio" name="mcq-option" id="option-${opt.id}" value="${opt.id}" class="hidden"><strong class="text-blue-600 mr-2">Option ${opt.id}:</strong><span class="landscape:text-sm">${opt.text}</span></label>`;
+                });
+                document.querySelectorAll('.mcq-option').forEach(el => el.addEventListener('click', () => { document.querySelectorAll('.mcq-option').forEach(i => i.classList.remove('selected-option')); el.classList.add('selected-option'); }));
+                submitButton.innerText = "Submit Answer";
+                submitButton.disabled = false;
+            } else {
+                quizState = 'essay';
+                updateStimulus();
+                questionTitle.innerText = `Final Item: ${essayQuestion.level}`;
+                questionText.innerHTML = essayQuestion.question;
+                questionCounter.innerText = `Question ${questions.length + 1} of ${questions.length + 1}`;
+                progressBar.style.width = `${(questions.length / (questions.length + 1)) * 100}%`;
+                optionsContainer.classList.add('hidden');
+                essayInput.classList.remove('hidden');
+                submitButton.innerText = "Submit for AI Evaluation";
+                submitButton.disabled = false;
+            }
+        }
+        function handleButtonClick() {
+            if (quizState === 'answering') {
+                const selectedOptionEl = document.querySelector('input[name="mcq-option"]:checked');
+                if (!selectedOptionEl) { alert("Please select an answer."); return; }
+                submitButton.disabled = true;
+                const selectedAnswer = selectedOptionEl.value;
+                const question = questions[currentQuestionIndex];
+                const isCorrect = selectedAnswer === question.correctAnswer;
+                const selectedLabel = document.querySelector(`label[for="option-${selectedAnswer}"]`);
+                const correctLabel = document.querySelector(`label[for="option-${question.correctAnswer}"]`);
+                if (isCorrect) { score += 10; showFeedback("Correct!", true); selectedLabel.classList.add('correct-answer'); } else { showFeedback("Not quite...", false); selectedLabel.classList.add('incorrect-answer'); correctLabel.classList.add('correct-answer'); }
+                scoreDisplay.innerText = score;
+                quizState = 'feedback';
+                submitButton.innerText = (currentQuestionIndex < questions.length - 1) ? "Next Question" : "Proceed to Final Item";
+                setTimeout(() => { submitButton.disabled = false; }, 2000);
+            } else if (quizState === 'feedback') {
+                currentQuestionIndex++;
+                displayQuestion();
+            } else if (quizState === 'essay') {
+                submitEssay();
+            }
+        }
+        async function submitEssay() {
+            const userText = essayInput.value.trim();
+            if (userText.length < 50) { alert("Please provide a more detailed explanation."); return; }
+            loadingSpinner.classList.remove('hidden');
+            submitButton.disabled = true;
+            submitButton.classList.add('opacity-50');
+            try { essayResponse = await callAIAssistant(userText); } catch (error) { console.error("AI Error:", error); essayResponse = { error: error.message }; } finally { showResults(); }
+        }
+        async function callAIAssistant(userText) {
+            // IMPORTANT: Replace this placeholder with your actual Vercel deployment URL from the guide.
+            const proxyApiUrl = 'https://your-proxy-server-url.vercel.app/api/evaluate';
+            const response = await fetch(proxyApiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userText }) });
+            if (!response.ok) { const err = await response.json(); throw new Error(err.error || 'The AI Analyst is currently unavailable. Please check the proxy server.'); }
+            return response.json();
+        }
+        function showResults() {
+            assessmentScreen.classList.add('hidden');
+            resultsScreen.classList.remove('hidden');
+            finalScoreDisplay.innerText = score;
+            progressBar.style.width = '100%';
+            let essayHtml = '<h3 class="text-2xl font-semibold text-gray-800 mb-4 border-b pb-2">Final Item: Synthesis & Transfer Evaluation</h3>';
+            if (essayResponse && !essayResponse.error) {
+                 const scoreMap = { 2: 'bg-green-100 text-green-800', 1: 'bg-yellow-100 text-yellow-800', 0: 'bg-red-100 text-red-800' };
+                 essayHtml += `<div class="bg-gray-50 p-4 rounded-lg"><p class="text-gray-700">${essayResponse.overall_comment.replace(/\n/g, '<br>')}</p></div><div class="mt-4 space-y-2">`;
+                 essayResponse.rubric_scores.forEach(item => { essayHtml += `<div class="p-3 border rounded-lg ${scoreMap[item.score] || 'bg-gray-100'}"><p class="font-semibold">${item.criterion}</p><p class="text-sm">${item.feedback}</p></div>`; });
+                 essayHtml += `</div>`;
+            } else { essayHtml += `<div class="p-4 bg-red-50 text-red-700 rounded-lg"><p class="font-bold">Evaluation Error</p><p>${essayResponse ? essayResponse.error : 'Could not get a response from the AI Analyst. Ensure your Vercel proxy is set up correctly.'}</p></div>`; }
+            essayDebriefContainer.innerHTML = essayHtml;
+            let mcqHtml = '<h3 class="text-2xl font-semibold text-gray-800 mb-4 border-b pb-2">Multiple-Choice Mission Review</h3>';
+            Object.values(situations).forEach(sit => {
+                mcqHtml += `<div class="mb-6"><h4 class="text-xl font-semibold text-gray-700">${sit.title}</h4><div class="space-y-3 mt-2">`;
+                questions.filter(q => q.situationId === Object.keys(situations).find(key => situations[key] === sit) * 1).forEach(q => { mcqHtml += `<div><p class="font-semibold text-gray-700">${q.level}: <span class="font-normal">${q.question.split('<')[0]}</span></p><p class="text-gray-600 text-sm pl-4 border-l-2 border-gray-200 ml-2 mt-1">${q.explanation}</p></div>`; });
+                mcqHtml += `</div></div>`;
+            });
+            mcqDebriefContainer.innerHTML = mcqHtml;
+        }
+        function restartGame() {
+            score = 0; currentQuestionIndex = 0; quizState = 'answering'; essayResponse = null;
+            scoreDisplay.innerText = 0;
+            resultsScreen.classList.add('hidden');
+            welcomeScreen.classList.remove('hidden');
+        }
+        Object.assign(situations, {
+            1:{
+                title:"Situation 1: Law of Inertia",
+                description:`Newton's First Law states an object at rest stays at rest, and an object in motion stays in motion, unless acted upon by an external force. During a typhoon, strong winds are that force.`,
+                problem:`<strong>The Problem:</strong> Unsecured objects like roofing sheets (yero), flowerpots, and outdoor furniture have inertia. The wind provides a strong force that can overcome their inertia, turning them into dangerous flying projectiles.`
+            },
+            2:{
+                title:"Situation 2: Law of Acceleration",
+                description:`Newton's Second Law (Force = mass × acceleration) explains the destructive power of wind. Even small objects can have a huge impact if they are accelerated to high speeds.`,
+                problem:`<strong>The Problem:</strong> A <strong>10 kg</strong> piece of plywood and a <strong>2 kg</strong> coconut are lying on the ground. The wind can accelerate them, and the force they carry upon impact depends on their mass and acceleration.`
+            },
+            3:{
+                title:"Situation 3: Law of Action-Reaction",
+                description:`Newton's Third Law states that for every action, there is an equal and opposite reaction. This is critical for understanding flood defenses like seawalls.`,
+                problem:`<strong>The Problem:</strong> A storm surge (a massive wall of water) hits a seawall. The water pushes on the wall (the "action"). For the wall to work, it must push back on the water with an equal and opposite force (the "reaction").`
+            }
+        });
+        Object.assign(questions, [{situationId:1,level:"Acquisition",question:"According to the Law of Inertia, what will a stationary object do if no external force acts on it?",options:[{id:'A',text:"It will start moving."},{id:'B',text:"It will gradually slow down."},{id:'C',text:"It will remain stationary."},{id:'D',text:"It will change direction."}],correctAnswer:'C',explanation:"Inertia is an object's resistance to a change in its state of motion. An object at rest will stay at rest without an external force."},{situationId:1,level:"Making Meaning",question:"Why is it dangerous to leave a flowerpot on a balcony during a typhoon, according to the principle of inertia?",options:[{id:'A',text:"The flowerpot will lose mass."},{id:'B',text:"The wind provides a strong external force to overcome the pot's inertia and move it."},{id:'C',text:"The flowerpot will stay at rest no matter how strong the wind is."},{id:'D',text:"The flowerpot will float in the air."}],correctAnswer:'B',explanation:"The flowerpot's inertia keeps it at rest until the wind's force is strong enough to overcome that inertia, making it a dangerous projectile."},{situationId:1,level:"Transfer",question:"A passenger is standing on a bus. If the bus suddenly moves forward, why does the passenger feel thrown backward?",options:[{id:'A',text:"The bus floor pushes them backward."},{id:'B',text:"A strange force pulls them backward."},{id:'C',text:"Their body's inertia resists the change in motion, so it tries to stay in its original spot."},{id:'D',text:"The air inside the bus rushes to the back."}],correctAnswer:'C',explanation:"This is a classic example of inertia. Your feet move with the bus, but your upper body's inertia makes it resist the forward motion, making you feel like you're thrown backward."},{situationId:2,level:"Acquisition",question:"According to Newton's Second Law, if you apply the same force to two objects, one with a large mass and one with a small mass, which one will have greater acceleration?",options:[{id:'A',text:"The object with the large mass."},{id:'B',text:"The object with the small mass."},{id:'C',text:"They will have the same acceleration."},{id:'D',text:"Neither will accelerate."}],correctAnswer:'B',explanation:"Since a = F/m, acceleration and mass are inversely proportional. For the same force, a smaller mass will have a greater acceleration."},{situationId:2,level:"Making Meaning",question:"A strong wind gust accelerates a 2 kg coconut at 20 m/s². What is the force with which the coconut would hit an object? (Force = mass × acceleration)",options:[{id:'A',text:"10 Newtons"},{id:'B',text:"22 Newtons"},{id:'C',text:"40 Newtons"},{id:'D',text:"100 Newtons"}],correctAnswer:'C',explanation:"Using F=ma, the calculation is Force = 2 kg × 20 m/s² = 40 Newtons."},{situationId:2,level:"Transfer",question:"Imagine two typhoon scenarios. In Scenario 1, the wind speed doubles. In Scenario 2, the mass of flying debris doubles. Which scenario would cause a more significant increase in the destructive force of the debris, and why?",options:[{id:'A',text:"Scenario 2, because force is directly proportional to mass."},{id:'B',text:"Scenario 1, because force increases with the square of velocity (speed), leading to a much larger impact."},{id:'C',text:"Both scenarios would increase the force equally."},{id:'D',text:"Neither scenario would change the force."}],correctAnswer:'B',explanation:"While force is proportional to mass (F=ma), the force of wind is related to the square of its velocity. Doubling the wind speed results in a much greater increase in force than just doubling the mass."},{situationId:3,level:"Acquisition",question:"A swimmer pushes water backward with her hands. What is the 'reaction' force that moves her forward?",options:[{id:'A',text:"The swimmer's muscles contracting."},{id:'B',text:"The water pushing the swimmer forward."},{id:'C',text:"The air pushing the swimmer forward."},{id:'D',text:"Gravity pulling the swimmer down."}],correctAnswer:'B',explanation:"The action is the swimmer pushing the water backward. The reaction is the water pushing the swimmer forward with an equal and opposite force."},{situationId:3,level:"Making Meaning",question:"When a powerful storm surge hits a seawall, what must be true about the 'reaction' force from the seawall for it to protect the community?",options:[{id:'A',text:"The reaction force must be weaker than the water's force."},{id:'B',text:"The reaction force must be non-existent."},{id:'C',text:"The reaction force must be equal and opposite to the water's force."},{id:'D',text:"The reaction force must be in the same direction as the water's force."}],correctAnswer:'C',explanation:"For the seawall to be effective, it must be strong enough to exert a reaction force that is equal and opposite to the action force of the pushing water."},{situationId:3,level:"Transfer",question:"Why does it hurt your hand when you punch a solid wall? ",options:[{id:'A',text:"The wall has sharp points that cut you."},{id:'B',text:"Your hand is pushing on the wall (action), and the wall is pushing back on your hand with an equal and opposite force (reaction)."},{id:'C',text:"The wall absorbs the energy from your hand."},{id:'D',text:"Your muscles get tired from the motion."}],correctAnswer:'B',explanation:"This is a direct application of Newton's Third Law. The force your fist exerts on the wall is matched by the force the wall exerts back on your fist, which is what causes the pain."}]);
+        
+        function showFeedback(message, isCorrect) {
+            feedbackFlash.innerText = message;
+            feedbackFlash.className = `p-3 mb-4 rounded-md text-lg font-semibold text-center feedback-flash ${isCorrect ? 'text-green-600 bg-green-100' : 'text-red-600 bg-red-100'}`;
+        }
+        document.getElementById('start-btn').addEventListener('click', () => {
+            agentName = agentNameInput.value.trim();
+            if (agentName === "") { alert("Please enter your Agent designation."); return; }
+            agentNameDisplays.forEach(el => el.innerText = agentName);
+            welcomeScreen.classList.add('hidden');
+            assessmentScreen.classList.remove('hidden');
+            displayQuestion();
+        });
+        submitButton.addEventListener('click', handleButtonClick);
+        restartButton.addEventListener('click', restartGame);
+    </script>
+</body>
+</html>
+
